@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Bitebase</title>
+<meta name="claude:search" content="A personal food journal to log restaurants, visits, dishes and homemade recipes with photos, ratings and macros. Browse rankings and search or filter everything. Food tracker, restaurant diary, recipe box.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f7f3ea;--card:#fffdf8;--ink:#262723;--mute:#6f7068;--line:#e4ded0;--green:#45684a;--tint:#e3e9da;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#191a17;--card:#23241f;--ink:#f1ede3;--mute:#a5a69c;--line:#383a32;--green:#9fc19f;--tint:#2d372a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#191a17;--card:#23241f;--ink:#f1ede3;--mute:#a5a69c;--line:#383a32;--green:#9fc19f;--tint:#2d372a;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Instrument Sans",system-ui,sans-serif}
+h1,h2,h3{font-family:"Bricolage Grotesque",system-ui,sans-serif;line-height:1.15;margin:0}h1{font-size:2rem}h2{font-size:1.2rem;margin:28px 0 12px}h3{font-size:1.05rem}
+main{max-width:980px;margin:auto;padding:20px 16px 100px}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 12px;min-width:0}
+button{cursor:pointer;font-weight:600}.go{background:var(--green);color:var(--bg);border-color:var(--green)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:2px;background:var(--card);border-top:1px solid var(--line);padding:8px 4px calc(8px + env(safe-area-inset-bottom,0px))}
+nav button{border:0;background:none;padding:8px;font-size:13px;color:var(--mute);flex:1;max-width:130px}nav .on{background:var(--tint);color:var(--green)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>input,.row>select{flex:1 1 120px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+.card{background:var(--card);border-radius:18px;overflow:hidden;cursor:pointer;border:1px solid var(--line);text-align:left;padding:0;font-weight:400}
+.pic{position:relative;aspect-ratio:4/3;background:var(--tint);display:grid;place-items:center;font:700 3rem "Bricolage Grotesque",sans-serif;color:var(--green)}
+.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.score{position:absolute;right:10px;bottom:10px;background:var(--card);color:var(--green);border-radius:99px;padding:2px 11px;font-size:1.1rem}
+.body{padding:12px 14px}.body p,.mute{color:var(--mute);margin:3px 0;font-size:13px}
+.rank{display:flex;gap:12px;width:100%;text-align:left;margin-bottom:6px}.rank span{flex:1}.rank b{color:var(--green)}
+#sheet{position:fixed;inset:0;z-index:5;background:var(--bg);overflow:auto;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}#sheet[hidden]{display:none}
+#sheet form{max-width:640px;margin:auto;padding:16px 16px 60px;display:grid;gap:10px}
+label{display:grid;gap:3px;font-size:13px;color:var(--mute)}label>*{color:var(--ink);font-size:16px;width:100%}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+fieldset{border:1px solid var(--line);border-radius:14px;display:grid;gap:10px;margin:0;min-width:0}
+.thumbs img{width:80px;height:80px;object-fit:cover;border-radius:10px}
+#note{font-size:13px;color:var(--mute)}
+</style></head><body>
+<main><p id="note">Loading your food database…</p><div id="view"></div></main>
+<nav></nav><div id="sheet" hidden></div>
+<script>
+const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const tabs=['Home','Restaurants','Recipes','Rankings','Discover'];
+let items=[],tab='Home',col=null,assets=null,ready=false,queue=Promise.resolve(),f={},board=0;
+const num=v=>v===''||v==null?null:+v,avg=a=>{a=a.filter(x=>x!=null);return a.length?a.reduce((s,x)=>s+x,0)/a.length:null};
+const fmt=v=>v==null||!isFinite(v)?'–':(Math.round(v*10)/10).toString();
+const rest=x=>x.t==='r';
+const taste=x=>rest(x)?avg((x.visits||[]).map(v=>num(v.taste))):num(x.taste);
+const vibe=x=>avg((x.visits||[]).map(v=>num(v.vibe)));
+const overall=x=>avg((x.visits||[]).map(v=>num(v.taste)!=null&&num(v.vibe)!=null?v.taste*.7+v.vibe*.3:null));
+const score=x=>rest(x)?overall(x):taste(x);
+const macro=(x,k,total)=>{let v=num(x[k]);if(v==null)return null;const s=+x.serv||1,per=x.basis==='whole'?v/s:v;return total?per*s:per};
+const lastVisit=x=>(x.visits||[]).map(v=>v.date||'').sort().pop()||'';
+const best=(list,fn,low)=>list.filter(x=>fn(x)!=null&&isFinite(fn(x))).sort((a,b)=>low?fn(a)-fn(b):fn(b)-fn(a));
+
+function card(x){const p=(x.photos||[])[0];return `<button class="card" data-open="${esc(x.id)}"><div class="pic">${esc((x.name||'?')[0].toUpperCase())}${p?`<img src="/_blob/${esc(p)}" alt="">`:''}<b class="score">${fmt(score(x))}</b></div><div class="body"><h3>${x.fav?'♥ ':''}${esc(x.name)}</h3><p>${esc(rest(x)?[x.cuisine,x.price,x.loc].filter(Boolean).join(', '):[x.cat,macro(x,'pro')!=null?fmt(macro(x,'pro'))+' g protein':'',macro(x,'cal')!=null?fmt(macro(x,'cal'))+' kcal':''].filter(Boolean).join(', '))}</p></div></button>`}
+const grid=(a,empty)=>a.length?`<div class="grid">${a.map(card).join('')}</div>`:`<p class="mute">${empty}</p>`;
+const adds=`<div class="row"><button class="go" data-new="r">Add restaurant</button><button data-new="c">Add recipe</button></div>`;
+
+const boards=[['Restaurants overall','r',overall],['Restaurants by taste','r',taste],['Restaurants by vibe','r',vibe],['Recipes by taste','c',taste],['Protein per 100 kcal','c',x=>macro(x,'cal')&&macro(x,'pro')!=null?macro(x,'pro')/macro(x,'cal')*100:null],['Lowest calories','c',x=>macro(x,'cal'),1],['Taste to difficulty','c',x=>x.diff&&taste(x)!=null?taste(x)/x.diff:null],['Quickest prep','c',x=>num(x.prep),1],['Easiest','c',x=>num(x.diff),1],['Dishes','d']];
+
+function render(){
+ $('nav').innerHTML=tabs.map(t=>`<button data-tab="${t}" class="${t===tab?'on':''}">${t}</button>`).join('');
+ const R=items.filter(rest),C=items.filter(x=>!rest(x)),v=$('#view');
+ if(tab==='Home'){
+  const sec=(h,a,e)=>`<h2>${h}</h2>${grid(a.slice(0,4),e)}`;
+  v.innerHTML=`<h1>Bitebase</h1><p class="mute">${R.length} restaurants, ${R.reduce((s,x)=>s+(x.visits||[]).filter(v=>v.date||v.taste).length,0)} visits, ${C.length} recipes. Average restaurant score ${fmt(avg(R.map(overall)))}, recipe score ${fmt(avg(C.map(taste)))}.</p>${adds}`
+  +sec('Recently visited',best(R,x=>Date.parse(lastVisit(x))),'Add a place with a visit date to see it here.')
+  +sec('Recently added recipes',best(C,x=>x.added),'Your newest recipes appear here.')
+  +sec('Top restaurants',best(R,overall),'Rate taste and vibe to start ranking.')
+  +sec('Top recipes',best(C,taste),'Rate a recipe’s taste to rank it.')
+  +sec('Favorites',items.filter(x=>x.fav),'Mark anything as a favorite to keep it close.');
+ }else if(tab==='Restaurants'||tab==='Recipes'){
+  const r=tab==='Restaurants';
+  v.innerHTML=`<h1>${tab}</h1><p><button class="go" data-new="${r?'r':'c'}">Add ${r?'restaurant':'recipe'}</button></p>`+grid(best(r?R:C,x=>x.added),'Nothing saved yet. Add your first one.');
+ }else if(tab==='Rankings'){
+  const [,t,fn,low]=boards[board];
+  const rows=t==='d'?R.flatMap(x=>(x.dishes||'').split('\n').map(l=>{const [n,s]=l.split('|');return{id:x.id,name:n.trim()+' at '+x.name,s:parseFloat(s)}})).filter(d=>d.s).sort((a,b)=>b.s-a.s):best(items.filter(x=>x.t===t),fn,low).map(x=>({id:x.id,name:x.name,s:fn(x)}));
+  v.innerHTML=`<h1>Rankings</h1><p><select id="board">${boards.map((b,i)=>`<option value="${i}" ${i===board?'selected':''}>${b[0]}</option>`).join('')}</select></p>`+(rows.slice(0,10).map((x,i)=>`<button class="rank" data-open="${esc(x.id)}">${i+1}.<span>${esc(x.name)}</span><b>${fmt(x.s)}</b></button>`).join('')||'<p class="mute">No ratings for this ranking yet.</p>');
+ }else{
+  const sel=(k,o)=>`<select data-f="${k}">${o.map(([a,b])=>`<option value="${esc(a)}" ${f[k]===a?'selected':''}>${esc(b)}</option>`).join('')}</select>`;
+  const inp=(k,p,t='number')=>`<input data-f="${k}" type="${t}" placeholder="${p}" aria-label="${p}" value="${esc(f[k])}">`;
+  v.innerHTML=`<h1>Discover</h1><div class="row" style="margin:14px 0">${inp('q','Search names, ingredients, notes','search')}${sel('t',[['','Everything'],['r','Restaurants'],['c','Recipes']])}${sel('kind',[['','Any cuisine or category'],...[...new Set(items.map(x=>rest(x)?x.cuisine:x.cat).filter(Boolean))].map(k=>[k,k])])}${inp('tag','Tag','text')}${inp('min','Min score')}${inp('cal','Max calories')}${inp('pro','Min protein (g)')}${inp('prep','Max prep (min)')}<label>Added since<input data-f="since" type="date" value="${esc(f.since)}"></label>${sel('fav',[['','All'],['1','Favorites only']])}${sel('sort',[['added','Newest'],['score','Score'],['price','Price']])}</div><div id="res"></div>`;
+  results();
+ }
+}
+function results(){
+ const has=(a,b)=>String(a||'').toLowerCase().includes(b.toLowerCase());
+ const a=items.filter(x=>(!f.q||has(Object.values(x).map(v=>typeof v==='object'?JSON.stringify(v):v).join(' '),f.q))&&(!f.t||x.t===f.t)&&(!f.kind||(rest(x)?x.cuisine:x.cat)===f.kind)&&(!f.tag||has(x.tags,f.tag))&&(!f.min||score(x)>=+f.min)&&(!f.cal||!rest(x)&&macro(x,'cal')!=null&&macro(x,'cal')<=+f.cal)&&(!f.pro||!rest(x)&&macro(x,'pro')>=+f.pro)&&(!f.prep||!rest(x)&&num(x.prep)!=null&&+x.prep<=+f.prep)&&(!f.since||x.added>=Date.parse(f.since))&&(!f.fav||x.fav));
+ const s=f.sort==='score'?x=>score(x)??-1:f.sort==='price'?x=>(x.price||'').length:x=>x.added;
+ $('#res').innerHTML=grid(a.sort((x,y)=>s(y)-s(x)),'No matches. Try clearing a filter.');
+}
+
+let cur=null;
+const field=(k,l,o=cur,type='text',extra='')=>`<label>${l}<input name="${k}" type="${type}" ${extra} value="${esc(o[k])}"></label>`;
+const rating=(k,l,o)=>field(k,l+' (1–10)',o,'number','min="1" max="10" step="0.1"');
+const area=(k,l,p='')=>`<label>${l}<textarea name="${k}" rows="4" placeholder="${p}">${esc(cur[k])}</textarea></label>`;
+function totals(){if(rest(cur))return `Overall ${fmt(overall(cur))} (taste 70%, vibe 30%). Averaged across visits.`;const l=(t)=>[['cal','kcal'],['pro','g protein'],['carb','g carbs'],['fat','g fat'],['fib','g fiber']].map(([k,u])=>fmt(macro(cur,k,t))+' '+u).join(', ');return `Per serving: ${l(0)}. Whole recipe: ${l(1)}.`}
+function form(){
+ const r=rest(cur),top_=$('#sheet').scrollTop;
+ $('#sheet').innerHTML=`<form><div class="row"><h2 style="flex:1;margin:0">${r?'Restaurant':'Recipe'}</h2><button type="button" data-act="fav">${cur.fav?'♥ Favorite':'♡ Favorite'}</button><button class="go">Done</button></div><p id="status" class="mute">Changes save automatically once there’s a name.</p>
+ ${field('name','Name')}<div class="row thumbs">${(cur.photos||[]).map((p,i)=>`<img src="/_blob/${esc(p)}" alt="Photo ${i+1}"><button type="button" data-unphoto="${i}" aria-label="Remove photo ${i+1}">×</button>`).join('')}</div>${assets?'<label>Add photos<input id="up" type="file" accept="image/*" multiple></label>':''}
+ ${r?`<div class="two">${field('cuisine','Cuisine')}<label>Price range<select name="price">${['','$','$$','$$$','$$$$'].map(p=>`<option ${cur.price===p?'selected':''}>${p}</option>`).join('')}</select></label>${field('loc','Location')}${field('addr','Address')}</div>
+ ${cur.visits.map((v,i)=>`<fieldset data-v="${i}"><legend>Visit ${i+1}</legend><div class="two">${field('date','Date',v,'date')}${rating('taste','Taste',v)}${rating('vibe','Vibe',v)}</div>${field('notes','Visit notes',v)}${cur.visits.length>1?`<button type="button" data-unvisit="${i}">Remove visit</button>`:''}</fieldset>`).join('')}<button type="button" data-act="visit">Add another visit</button>
+ ${area('dishes','Dishes tried, one per line','Spicy vodka rigatoni | 9.2')}`
+ :`<div class="two">${field('cat','Food category')}${field('prep','Prep (min)',cur,'number','min="0"')}${field('cook','Cook (min)',cur,'number','min="0"')}${field('serv','Servings',cur,'number','min="1"')}${rating('taste','Taste',cur)}${rating('diff','Difficulty',cur)}</div>${area('ing','Ingredients and quantities')}${area('steps','Instructions')}
+ <label>Macros entered are for<select name="basis"><option value="serving">One serving</option><option value="whole" ${cur.basis==='whole'?'selected':''}>The whole recipe</option></select></label><div class="two">${[['cal','Calories'],['pro','Protein (g)'],['carb','Carbs (g)'],['fat','Fat (g)'],['fib','Fiber (g)']].map(([k,l])=>field(k,l,cur,'number','min="0" step="any"')).join('')}</div>`}
+ <p id="totals" class="mute">${totals()}</p>${field('tags','Tags, comma separated')}${area('notes','Notes')}<button type="button" data-act="del">Delete</button></form>`;
+ $('#sheet').scrollTop=top_;
+}
+function open(x){cur=JSON.parse(JSON.stringify(x));if(rest(cur)&&!cur.visits?.length)cur.visits=[{}];$('#sheet').hidden=false;$('#sheet').scrollTop=0;form()}
+const status=m=>{const s=$('#status');if(s)s.textContent=m;$('#note').textContent=m.startsWith('Couldn')?m:''};
+function save(){
+ if(!cur.name?.trim())return;
+ const d=JSON.parse(JSON.stringify(cur)),i=items.findIndex(x=>x.id===d.id);i<0?items.push(d):items[i]=d;
+ if(!col)return status('Not saved: storage is unavailable in this view.');
+ status('Saving…');queue=queue.then(()=>col.doc(d.id).set(d)).then(()=>status('Saved'),()=>status('Couldn’t save. Check your connection and edit again.'));
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.tab){tab=d.tab;render();scrollTo(0,0)}
+ else if(d.new){if(ready)open({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),t:d.new,added:Date.now(),photos:[]})}
+ else if(d.open){const x=items.find(x=>x.id===d.open);if(x)open(x)}
+ else if(d.act==='fav'){cur.fav=!cur.fav;save();form()}
+ else if(d.act==='visit'){cur.visits.push({});form()}
+ else if(d.unvisit){cur.visits.splice(+d.unvisit,1);save();form()}
+ else if(d.unphoto){cur.photos.splice(+d.unphoto,1);save();form()}
+ else if(d.act==='del'){if(!d.sure){d.sure=1;b.textContent='Tap again to delete for good';return}
+  const id=cur.id;items=items.filter(x=>x.id!==id);if(col)queue=queue.then(()=>col.doc(id).delete()).catch(()=>status('Couldn’t delete. Reload and try again.'));$('#sheet').hidden=true;render()}
+});
+document.addEventListener('submit',e=>{e.preventDefault();if(!cur.name?.trim())status('Add a name to save, or delete this entry.');else{$('#sheet').hidden=true;render()}});
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset.f){f[t.dataset.f]=t.value;results()}});
+document.addEventListener('change',async e=>{
+ const t=e.target;
+ if(t.id==='board'){board=+t.value;render()}
+ else if(t.id==='up'){const item=cur;status('Uploading…');try{for(const file of t.files){const a=await assets.upload(file);item.photos.push(a.id)}}catch{status('Couldn’t upload. Try a smaller JPG or PNG.');return}if(cur===item){save();form()}}
+ else if(t.name){const v=t.closest('[data-v]');if(t.validity.valid){(v?cur.visits[v.dataset.v]:cur)[t.name]=t.value;save();$('#totals').textContent=totals()}else status('Ratings run from 1 to 10.')}
+});
+render();
+(async()=>{
+ const off=()=>{ready=true;$('#note').textContent='Preview only: entries will not be saved here.'};
+ try{
+  const c=window.claude;if(!c)return off();
+  const [db,user,as]=await Promise.all([c.use('db'),c.use('user'),c.use('assets')]);assets=as;
+  if(!db||!user)return off();
+  col=db.collection('data/users/'+await user.id());
+  col.onSnapshot(s=>{items=s.docs.map(d=>({...d.data()}));ready=true;$('#note').textContent='';if($('#sheet').hidden)render()},()=>{$('#note').textContent='Couldn’t load your data. Reload to try again.'});
+ }catch{$('#note').textContent='Couldn’t connect to storage. Reload to try again.'}
+})();
+</script></body></html>
