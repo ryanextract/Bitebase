@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Bitebase</title>
-<meta name="claude:search" content="A personal food journal to log restaurants, visits, dishes and homemade recipes with photos, ratings and macros. Browse rankings and search or filter everything. Food tracker, restaurant diary, recipe box.">
+<meta name="claude:search" content="A personal food journal to log restaurants, visits, dishes, homemade recipes and ready-to-eat food with photos, ratings and macros. Browse rankings and search or filter everything. Food tracker, restaurant diary, recipe box.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -14,7 +14,7 @@ main{max-width:980px;margin:auto;padding:20px 16px 100px}
 button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 12px;min-width:0}
 button{cursor:pointer;font-weight:600}.go{background:var(--green);color:var(--bg);border-color:var(--green)}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:2px;background:var(--card);border-top:1px solid var(--line);padding:8px 4px calc(8px + env(safe-area-inset-bottom,0px))}
-nav button{border:0;background:none;padding:8px;font-size:13px;color:var(--mute);flex:1;max-width:130px}nav .on{background:var(--tint);color:var(--green)}
+nav button{border:0;background:none;padding:8px 1px;font-size:11px;white-space:nowrap;color:var(--mute);flex:1;max-width:130px}nav .on{background:var(--tint);color:var(--green)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>input,.row>select{flex:1 1 120px}
 .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
 .card{background:var(--card);border-radius:18px;overflow:hidden;cursor:pointer;border:1px solid var(--line);text-align:left;padding:0;font-weight:400}
@@ -35,7 +35,7 @@ fieldset{border:1px solid var(--line);border-radius:14px;display:grid;gap:10px;m
 <nav></nav><div id="sheet" hidden></div>
 <script>
 const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const tabs=['Home','Restaurants','Recipes','Rankings','Discover'];
+const tabs=['Home','Restaurants','Recipes','Ready-to-eat','Rankings','Discover'];
 let items=[],tab='Home',col=null,assets=null,ready=false,queue=Promise.resolve(),f={},board=0;
 const num=v=>v===''||v==null?null:+v,avg=a=>{a=a.filter(x=>x!=null);return a.length?a.reduce((s,x)=>s+x,0)/a.length:null};
 const fmt=v=>v==null||!isFinite(v)?'–':(Math.round(v*10)/10).toString();
@@ -48,26 +48,27 @@ const macro=(x,k,total)=>{let v=num(x[k]);if(v==null)return null;const s=+x.serv
 const lastVisit=x=>(x.visits||[]).map(v=>v.date||'').sort().pop()||'';
 const best=(list,fn,low)=>list.filter(x=>fn(x)!=null&&isFinite(fn(x))).sort((a,b)=>low?fn(a)-fn(b):fn(b)-fn(a));
 
-function card(x){const p=(x.photos||[])[0];return `<button class="card" data-open="${esc(x.id)}"><div class="pic">${esc((x.name||'?')[0].toUpperCase())}${p?`<img src="/_blob/${esc(p)}" alt="">`:''}<b class="score">${fmt(score(x))}</b></div><div class="body"><h3>${x.fav?'♥ ':''}${esc(x.name)}</h3><p>${esc(rest(x)?[x.cuisine,x.price,x.loc].filter(Boolean).join(', '):[x.cat,macro(x,'pro')!=null?fmt(macro(x,'pro'))+' g protein':'',macro(x,'cal')!=null?fmt(macro(x,'cal'))+' kcal':''].filter(Boolean).join(', '))}</p></div></button>`}
+function card(x){const p=(x.photos||[])[0];return `<button class="card" data-open="${esc(x.id)}"><div class="pic">${esc((x.name||'?')[0].toUpperCase())}${p?`<img src="/_blob/${esc(p)}" alt="">`:''}<b class="score">${fmt(score(x))}</b></div><div class="body"><h3>${x.fav?'♥ ':''}${esc(x.name)}</h3><p>${esc(rest(x)?[x.cuisine,x.price,x.loc].filter(Boolean).join(', '):[x.brand,x.cat,num(x.cost)!=null?'Cost '+x.cost+'/10':'',macro(x,'pro')!=null?fmt(macro(x,'pro'))+' g protein':'',macro(x,'cal')!=null?fmt(macro(x,'cal'))+' kcal':''].filter(Boolean).join(', '))}</p></div></button>`}
 const grid=(a,empty)=>a.length?`<div class="grid">${a.map(card).join('')}</div>`:`<p class="mute">${empty}</p>`;
-const adds=`<div class="row"><button class="go" data-new="r">Add restaurant</button><button data-new="c">Add recipe</button></div>`;
+const adds=`<div class="row"><button class="go" data-new="r">Add restaurant</button><button data-new="c">Add recipe</button><button data-new="e">Add ready-to-eat</button></div>`;
 
-const boards=[['Restaurants overall','r',overall],['Restaurants by taste','r',taste],['Restaurants by vibe','r',vibe],['Recipes by taste','c',taste],['Protein per 100 kcal','c',x=>macro(x,'cal')&&macro(x,'pro')!=null?macro(x,'pro')/macro(x,'cal')*100:null],['Lowest calories','c',x=>macro(x,'cal'),1],['Taste to difficulty','c',x=>x.diff&&taste(x)!=null?taste(x)/x.diff:null],['Quickest prep','c',x=>num(x.prep),1],['Easiest','c',x=>num(x.diff),1],['Dishes','d']];
+const boards=[['Restaurants overall','r',overall],['Restaurants by taste','r',taste],['Restaurants by vibe','r',vibe],['Recipes by taste','c',taste],['Recipes by budget','c',x=>num(x.budget)],['Recipes by impact','c',x=>num(x.impact)],['Protein per 100 kcal','c',x=>macro(x,'cal')&&macro(x,'pro')!=null?macro(x,'pro')/macro(x,'cal')*100:null],['Lowest calories','c',x=>macro(x,'cal'),1],['Quickest prep','c',x=>num(x.prep),1],['Ready-to-eat by taste','e',taste],['Ready-to-eat by cost','e',x=>num(x.cost)],['Dishes','d']];
 
 function render(){
  $('nav').innerHTML=tabs.map(t=>`<button data-tab="${t}" class="${t===tab?'on':''}">${t}</button>`).join('');
- const R=items.filter(rest),C=items.filter(x=>!rest(x)),v=$('#view');
+ const R=items.filter(rest),C=items.filter(x=>x.t==='c'),E=items.filter(x=>x.t==='e'),v=$('#view');
  if(tab==='Home'){
   const sec=(h,a,e)=>`<h2>${h}</h2>${grid(a.slice(0,4),e)}`;
-  v.innerHTML=`<h1>Bitebase</h1><p class="mute">${R.length} restaurants, ${R.reduce((s,x)=>s+(x.visits||[]).filter(v=>v.date||v.taste).length,0)} visits, ${C.length} recipes. Average restaurant score ${fmt(avg(R.map(overall)))}, recipe score ${fmt(avg(C.map(taste)))}.</p>${adds}`
+  v.innerHTML=`<h1>Bitebase</h1><p class="mute">${R.length} restaurants, ${R.reduce((s,x)=>s+(x.visits||[]).filter(v=>v.date||v.taste).length,0)} visits, ${C.length} recipes, ${E.length} ready-to-eat. Average restaurant score ${fmt(avg(R.map(overall)))}, recipe score ${fmt(avg(C.map(taste)))}.</p>${adds}`
   +sec('Recently visited',best(R,x=>Date.parse(lastVisit(x))),'Add a place with a visit date to see it here.')
   +sec('Recently added recipes',best(C,x=>x.added),'Your newest recipes appear here.')
   +sec('Top restaurants',best(R,overall),'Rate taste and vibe to start ranking.')
   +sec('Top recipes',best(C,taste),'Rate a recipe’s taste to rank it.')
+  +sec('Top ready-to-eat',best(E,taste),'Rate the taste of something ready-made to rank it.')
   +sec('Favorites',items.filter(x=>x.fav),'Mark anything as a favorite to keep it close.');
- }else if(tab==='Restaurants'||tab==='Recipes'){
-  const r=tab==='Restaurants';
-  v.innerHTML=`<h1>${tab}</h1><p><button class="go" data-new="${r?'r':'c'}">Add ${r?'restaurant':'recipe'}</button></p>`+grid(best(r?R:C,x=>x.added),'Nothing saved yet. Add your first one.');
+ }else if(['Restaurants','Recipes','Ready-to-eat'].includes(tab)){
+  const [t,list,word]={Restaurants:['r',R,'restaurant'],Recipes:['c',C,'recipe'],'Ready-to-eat':['e',E,'ready-to-eat item']}[tab];
+  v.innerHTML=`<h1>${tab}</h1><p><button class="go" data-new="${t}">Add ${word}</button></p>`+grid(best(list,x=>x.added),'Nothing saved yet. Add your first one.');
  }else if(tab==='Rankings'){
   const [,t,fn,low]=boards[board];
   const rows=t==='d'?R.flatMap(x=>(x.dishes||'').split('\n').map(l=>{const [n,s]=l.split('|');return{id:x.id,name:n.trim()+' at '+x.name,s:parseFloat(s)}})).filter(d=>d.s).sort((a,b)=>b.s-a.s):best(items.filter(x=>x.t===t),fn,low).map(x=>({id:x.id,name:x.name,s:fn(x)}));
@@ -75,7 +76,7 @@ function render(){
  }else{
   const sel=(k,o)=>`<select data-f="${k}">${o.map(([a,b])=>`<option value="${esc(a)}" ${f[k]===a?'selected':''}>${esc(b)}</option>`).join('')}</select>`;
   const inp=(k,p,t='number')=>`<input data-f="${k}" type="${t}" placeholder="${p}" aria-label="${p}" value="${esc(f[k])}">`;
-  v.innerHTML=`<h1>Discover</h1><div class="row" style="margin:14px 0">${inp('q','Search names, ingredients, notes','search')}${sel('t',[['','Everything'],['r','Restaurants'],['c','Recipes']])}${sel('kind',[['','Any cuisine or category'],...[...new Set(items.map(x=>rest(x)?x.cuisine:x.cat).filter(Boolean))].map(k=>[k,k])])}${inp('tag','Tag','text')}${inp('min','Min score')}${inp('cal','Max calories')}${inp('pro','Min protein (g)')}${inp('prep','Max prep (min)')}<label>Added since<input data-f="since" type="date" value="${esc(f.since)}"></label>${sel('fav',[['','All'],['1','Favorites only']])}${sel('sort',[['added','Newest'],['score','Score'],['price','Price']])}</div><div id="res"></div>`;
+  v.innerHTML=`<h1>Discover</h1><div class="row" style="margin:14px 0">${inp('q','Search names, ingredients, notes','search')}${sel('t',[['','Everything'],['r','Restaurants'],['c','Recipes'],['e','Ready-to-eat']])}${sel('kind',[['','Any cuisine or category'],...[...new Set(items.map(x=>rest(x)?x.cuisine:x.cat).filter(Boolean))].map(k=>[k,k])])}${inp('tag','Tag','text')}${inp('min','Min score')}${inp('cal','Max calories')}${inp('pro','Min protein (g)')}${inp('prep','Max prep (min)')}<label>Added since<input data-f="since" type="date" value="${esc(f.since)}"></label>${sel('fav',[['','All'],['1','Favorites only']])}${sel('sort',[['added','Newest'],['score','Score'],['price','Price']])}</div><div id="res"></div>`;
   results();
  }
 }
@@ -90,15 +91,16 @@ let cur=null;
 const field=(k,l,o=cur,type='text',extra='')=>`<label>${l}<input name="${k}" type="${type}" ${extra} value="${esc(o[k])}"></label>`;
 const rating=(k,l,o)=>field(k,l+' (1–10)',o,'number','min="1" max="10" step="0.1"');
 const area=(k,l,p='')=>`<label>${l}<textarea name="${k}" rows="4" placeholder="${p}">${esc(cur[k])}</textarea></label>`;
-function totals(){if(rest(cur))return `Overall ${fmt(overall(cur))} (taste 70%, vibe 30%). Averaged across visits.`;const l=(t)=>[['cal','kcal'],['pro','g protein'],['carb','g carbs'],['fat','g fat'],['fib','g fiber']].map(([k,u])=>fmt(macro(cur,k,t))+' '+u).join(', ');return `Per serving: ${l(0)}. Whole recipe: ${l(1)}.`}
+function totals(){if(cur.t==='e')return '';if(rest(cur))return `Overall ${fmt(overall(cur))} (taste 70%, vibe 30%). Averaged across visits.`;const l=(t)=>[['cal','kcal'],['pro','g protein'],['carb','g carbs'],['fat','g fat'],['fib','g fiber']].map(([k,u])=>fmt(macro(cur,k,t))+' '+u).join(', ');return `Per serving: ${l(0)}. Whole recipe: ${l(1)}.`}
 function form(){
  const r=rest(cur),top_=$('#sheet').scrollTop;
- $('#sheet').innerHTML=`<form><div class="row"><h2 style="flex:1;margin:0">${r?'Restaurant':'Recipe'}</h2><button type="button" data-act="fav">${cur.fav?'♥ Favorite':'♡ Favorite'}</button><button class="go">Done</button></div><p id="status" class="mute">Changes save automatically once there’s a name.</p>
+ $('#sheet').innerHTML=`<form><div class="row"><button type="button" data-act="back">← Back</button><h2 style="flex:1;margin:0">${r?'Restaurant':cur.t==='e'?'Ready-to-eat':'Recipe'}</h2><button type="button" data-act="fav">${cur.fav?'♥ Favorite':'♡ Favorite'}</button><button class="go">Done</button></div><p id="status" class="mute">Changes save automatically once there’s a name.</p>
  ${field('name','Name')}<div class="row thumbs">${(cur.photos||[]).map((p,i)=>`<img src="/_blob/${esc(p)}" alt="Photo ${i+1}"><button type="button" data-unphoto="${i}" aria-label="Remove photo ${i+1}">×</button>`).join('')}</div>${assets?'<label>Add photos<input id="up" type="file" accept="image/*" multiple></label>':''}
  ${r?`<div class="two">${field('cuisine','Cuisine')}<label>Price range<select name="price">${['','$','$$','$$$','$$$$'].map(p=>`<option ${cur.price===p?'selected':''}>${p}</option>`).join('')}</select></label>${field('loc','Location')}${field('addr','Address')}</div>
  ${cur.visits.map((v,i)=>`<fieldset data-v="${i}"><legend>Visit ${i+1}</legend><div class="two">${field('date','Date',v,'date')}${rating('taste','Taste',v)}${rating('vibe','Vibe',v)}</div>${field('notes','Visit notes',v)}${cur.visits.length>1?`<button type="button" data-unvisit="${i}">Remove visit</button>`:''}</fieldset>`).join('')}<button type="button" data-act="visit">Add another visit</button>
  ${area('dishes','Dishes tried, one per line','Spicy vodka rigatoni | 9.2')}`
- :`<div class="two">${field('cat','Food category')}${field('prep','Prep (min)',cur,'number','min="0"')}${field('cook','Cook (min)',cur,'number','min="0"')}${field('serv','Servings',cur,'number','min="1"')}${rating('taste','Taste',cur)}${rating('diff','Difficulty',cur)}</div>${area('ing','Ingredients and quantities')}${area('steps','Instructions')}
+ :cur.t==='e'?`<div class="two">${field('brand','Brand or store')}${field('cat','Food category')}${rating('taste','Taste',cur)}${rating('cost','Cost, 10 is cheapest',cur)}</div>`
+ :`<div class="two">${field('cat','Food category')}${field('prep','Prep (min)',cur,'number','min="0"')}${field('cook','Cook (min)',cur,'number','min="0"')}${field('serv','Servings',cur,'number','min="1"')}${rating('taste','Taste',cur)}${rating('budget','Budget, 10 is cheapest',cur)}${rating('impact','Impact',cur)}</div>${area('ing','Ingredients and quantities')}${area('steps','Instructions')}
  <label>Macros entered are for<select name="basis"><option value="serving">One serving</option><option value="whole" ${cur.basis==='whole'?'selected':''}>The whole recipe</option></select></label><div class="two">${[['cal','Calories'],['pro','Protein (g)'],['carb','Carbs (g)'],['fat','Fat (g)'],['fib','Fiber (g)']].map(([k,l])=>field(k,l,cur,'number','min="0" step="any"')).join('')}</div>`}
  <p id="totals" class="mute">${totals()}</p>${field('tags','Tags, comma separated')}${area('notes','Notes')}<button type="button" data-act="del">Delete</button></form>`;
  $('#sheet').scrollTop=top_;
@@ -116,6 +118,7 @@ document.addEventListener('click',e=>{
  if(d.tab){tab=d.tab;render();scrollTo(0,0)}
  else if(d.new){if(ready)open({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),t:d.new,added:Date.now(),photos:[]})}
  else if(d.open){const x=items.find(x=>x.id===d.open);if(x)open(x)}
+ else if(d.act==='back'){$('#sheet').hidden=true;render()}
  else if(d.act==='fav'){cur.fav=!cur.fav;save();form()}
  else if(d.act==='visit'){cur.visits.push({});form()}
  else if(d.unvisit){cur.visits.splice(+d.unvisit,1);save();form()}
